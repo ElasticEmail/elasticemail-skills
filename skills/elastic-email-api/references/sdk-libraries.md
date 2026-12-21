@@ -2,6 +2,8 @@
 
 Elastic Email provides official client libraries for 12 languages/frameworks. All libraries are auto-generated from the OpenAPI specification and follow the same architectural pattern.
 
+The SDKs from 5.0.0 on call the REST API v5 (`https://api.elasticemail.com/v5`) and send the API key in the `X-Auth-Token` header. Every call returns the v5 envelope: the result is in its `data` field (`result.data.transaction_id`, `data.data.TransactionId`, `GetData()`, ...). A failed call raises the language's API exception with the `application/problem+json` body, whose `code` (such as `validation_failed`) says why. Code written for the 4.x SDKs (`EmailTransactionalMessageData`, `BodyPart`, `TransactionID`) doesn't compile against 5.x.
+
 GitHub organization: https://github.com/ElasticEmail
 
 ---
@@ -9,7 +11,7 @@ GitHub organization: https://github.com/ElasticEmail
 ## Python
 
 **Repository:** https://github.com/ElasticEmail/elasticemail-python
-**Requirements:** Python 3.8+
+**Requirements:** Python 3.11+
 **Install:**
 ```bash
 pip install ElasticEmail
@@ -27,23 +29,23 @@ configuration.api_key["apikey"] = os.environ["ELASTICEMAIL_API_KEY"]
 ### Send Transactional Email
 ```python
 from ElasticEmail.models import (
-    BodyContentType,
-    BodyPart,
+    EmailBodyPart,
+    EmailBodyType,
     EmailContent,
-    EmailTransactionalMessageData,
-    TransactionalRecipient,
+    TransactionalEmail,
+    TransactionalEmailRecipients,
 )
 
 with ElasticEmail.ApiClient(configuration) as api_client:
     api_instance = ElasticEmail.EmailsApi(api_client)
 
-    email_data = EmailTransactionalMessageData(
-        recipients=TransactionalRecipient(to=["recipient@example.com"]),
+    email_data = TransactionalEmail(
+        recipients=TransactionalEmailRecipients(to=["recipient@example.com"]),
         content=EmailContent(
             var_from="sender@yourdomain.com",
             subject="Test Email",
-            body=[BodyPart(
-                content_type=BodyContentType.HTML,
+            body=[EmailBodyPart(
+                content_type=EmailBodyType.HTML,
                 content="<h1>Hello!</h1>",
                 charset="utf-8",
             )],
@@ -52,64 +54,67 @@ with ElasticEmail.ApiClient(configuration) as api_client:
 
     try:
         response = api_instance.emails_transactional_post(email_data)
-        print(response)
+        print(response.data.transaction_id)
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
 ```
 
 ### Add Contacts
 ```python
-from ElasticEmail.models import ContactPayload, ContactStatus
+from ElasticEmail.models import ContactStatus, ContactsToAdd, ContactToAdd
 
 with ElasticEmail.ApiClient(configuration) as api_client:
     api_instance = ElasticEmail.ContactsApi(api_client)
 
-    contacts = [
-        ContactPayload(
-            email="john@example.com",
-            status=ContactStatus.ACTIVE,
-            first_name="John",
-            last_name="Smith",
-        ),
-    ]
+    contacts = ContactsToAdd(
+        contacts=[
+            ContactToAdd(
+                email="john@example.com",
+                status=ContactStatus.ACTIVE,
+                first_name="John",
+                last_name="Smith",
+            ),
+        ],
+        list_names=["My List"],
+    )
 
     try:
-        response = api_instance.contacts_post(contacts, listnames=["My List"])
-        print(response)
+        response = api_instance.contacts_post(contacts)
+        print(response.data)
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
 ```
 
 ### Manage Lists
 ```python
-from ElasticEmail.models import ListPayload
+from ElasticEmail.models import ListToAdd
 
 with ElasticEmail.ApiClient(configuration) as api_client:
     api_instance = ElasticEmail.ListsApi(api_client)
 
     # Create list
-    list_payload = ListPayload(
-        list_name="My List",
+    list_payload = ListToAdd(
+        name="My List",
         allow_unsubscribe=True,
         emails=["john@example.com"],
     )
 
     try:
         response = api_instance.lists_post(list_payload)
-        print(response)
+        print(response.data)
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
 
     # Load list
     try:
-        response = api_instance.lists_by_name_get("My List")
-        print(response)
+        response = api_instance.lists_by_listname_get("My List")
+        print(response.data)
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
 
     # Delete list
     try:
-        api_instance.lists_by_name_delete("My List")
+        api_instance.lists_by_listname_delete("My List")
         print("List deleted.")
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
@@ -117,16 +122,16 @@ with ElasticEmail.ApiClient(configuration) as api_client:
 
 ### Create Template
 ```python
-from ElasticEmail.models import BodyContentType, BodyPart, TemplatePayload, TemplateScope
+from ElasticEmail.models import TemplateBodyPart, TemplateBodyType, TemplateScope, TemplateToSave
 
 with ElasticEmail.ApiClient(configuration) as api_client:
     api_instance = ElasticEmail.TemplatesApi(api_client)
 
-    template = TemplatePayload(
+    template = TemplateToSave(
         name="Welcome Email",
         subject="Welcome {firstname}!",
-        body=[BodyPart(
-            content_type=BodyContentType.HTML,
+        body=[TemplateBodyPart(
+            content_type=TemplateBodyType.HTML,
             content="<h1>Welcome {firstname}!</h1>",
             charset="utf-8",
         )],
@@ -135,7 +140,7 @@ with ElasticEmail.ApiClient(configuration) as api_client:
 
     try:
         response = api_instance.templates_post(template)
-        print(response)
+        print(response.data)
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
 ```
@@ -143,26 +148,27 @@ with ElasticEmail.ApiClient(configuration) as api_client:
 ### Send Bulk Emails
 ```python
 from ElasticEmail.models import (
-    BodyContentType,
-    BodyPart,
+    BulkEmail,
+    BulkEmailRecipient,
+    EmailBodyPart,
+    EmailBodyType,
     EmailContent,
-    EmailMessageData,
-    EmailRecipient,
+    EmailMergeField,
 )
 
 with ElasticEmail.ApiClient(configuration) as api_client:
     api_instance = ElasticEmail.EmailsApi(api_client)
 
-    email_data = EmailMessageData(
+    email_data = BulkEmail(
         recipients=[
-            EmailRecipient(email="user1@example.com", fields={"firstname": "Alice"}),
-            EmailRecipient(email="user2@example.com", fields={"firstname": "Bob"}),
+            BulkEmailRecipient(email="user1@example.com", fields=[EmailMergeField(name="firstname", value="Alice")]),
+            BulkEmailRecipient(email="user2@example.com", fields=[EmailMergeField(name="firstname", value="Bob")]),
         ],
         content=EmailContent(
             var_from="sender@yourdomain.com",
             subject="Bulk Message",
-            body=[BodyPart(
-                content_type=BodyContentType.HTML,
+            body=[EmailBodyPart(
+                content_type=EmailBodyType.HTML,
                 content="<p>Hello {firstname}!</p>",
                 charset="utf-8",
             )],
@@ -171,24 +177,24 @@ with ElasticEmail.ApiClient(configuration) as api_client:
 
     try:
         response = api_instance.emails_post(email_data)
-        print(response)
+        print(response.data.transaction_id)
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
 ```
 
 ### Load Statistics
 ```python
-from datetime import datetime
+from datetime import datetime, timezone
 
 with ElasticEmail.ApiClient(configuration) as api_client:
     api_instance = ElasticEmail.StatisticsApi(api_client)
 
     try:
         response = api_instance.statistics_get(
-            var_from=datetime(2025, 1, 1),
-            to=datetime(2025, 12, 31),
+            var_from=datetime(2025, 1, 1, tzinfo=timezone.utc),
+            to=datetime(2025, 12, 31, tzinfo=timezone.utc),
         )
-        print(response)
+        print(response.data)
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
 ```
@@ -215,24 +221,24 @@ using ElasticEmail.Client;
 using ElasticEmail.Model;
 
 var config = new Configuration();
-config.ApiKey.Add("X-ElasticEmail-ApiKey", Environment.GetEnvironmentVariable("ELASTICEMAIL_API_KEY"));
+config.ApiKey.Add("X-Auth-Token", Environment.GetEnvironmentVariable("ELASTICEMAIL_API_KEY"));
 ```
 
 ### Send Transactional Email
 ```csharp
 var emailsApi = new EmailsApi(config);
 
-var emailData = new EmailTransactionalMessageData(
-    recipients: new TransactionalRecipient(
+var emailData = new TransactionalEmail(
+    recipients: new TransactionalEmailRecipients(
         to: new List<string> { "recipient@example.com" }
     ),
     content: new EmailContent
     {
         From = "sender@yourdomain.com",
         Subject = "Test Email",
-        Body = new List<BodyPart>
+        Body = new List<EmailBodyPart>
         {
-            new BodyPart(BodyContentType.HTML, "<h1>Hello!</h1>", "utf-8")
+            new EmailBodyPart(EmailBodyType.Html, "<h1>Hello!</h1>", "utf-8")
         }
     }
 );
@@ -240,7 +246,7 @@ var emailData = new EmailTransactionalMessageData(
 try
 {
     var response = emailsApi.EmailsTransactionalPost(emailData);
-    Console.WriteLine(response);
+    Console.WriteLine(response.Data.TransactionId);
 }
 catch (ApiException e)
 {
@@ -252,20 +258,23 @@ catch (ApiException e)
 ```csharp
 var contactsApi = new ContactsApi(config);
 
-var contacts = new List<ContactPayload>
-{
-    new ContactPayload(
-        email: "john@example.com",
-        status: ContactStatus.Active,
-        firstName: "John",
-        lastName: "Smith"
-    )
-};
+var contacts = new ContactsToAdd(
+    contacts: new List<ContactToAdd>
+    {
+        new ContactToAdd(
+            email: "john@example.com",
+            status: ContactStatus.Active,
+            firstName: "John",
+            lastName: "Smith"
+        )
+    },
+    listNames: new List<string> { "My List" }
+);
 
 try
 {
-    var response = contactsApi.ContactsPost(contacts, listnames: new List<string> { "My List" });
-    Console.WriteLine(response);
+    var response = contactsApi.ContactsPost(contacts);
+    Console.WriteLine(response.Data);
 }
 catch (ApiException e)
 {
@@ -279,21 +288,14 @@ catch (ApiException e)
 
 **Repository:** https://github.com/ElasticEmail/elasticemail-java
 **Requirements:** Java 8+
-**Install:** The SDK is not on Maven Central; it is published on [JitPack](https://jitpack.io/#ElasticEmail/elasticemail-java).
+**Install:** The SDK is published on [Maven Central](https://central.sonatype.com/artifact/com.elasticemail/elasticemail) as `com.elasticemail:elasticemail`.
 
 **Install (Maven):**
 ```xml
-<repositories>
-    <repository>
-        <id>jitpack.io</id>
-        <url>https://jitpack.io</url>
-    </repository>
-</repositories>
-
 <dependency>
-    <groupId>com.github.ElasticEmail</groupId>
-    <artifactId>elasticemail-java</artifactId>
-    <version>4.2.0</version>
+    <groupId>com.elasticemail</groupId>
+    <artifactId>elasticemail</artifactId>
+    <version>5.0.0</version>
 </dependency>
 ```
 
@@ -301,11 +303,10 @@ catch (ApiException e)
 ```groovy
 repositories {
     mavenCentral()
-    maven { url 'https://jitpack.io' }
 }
 
 dependencies {
-    implementation 'com.github.ElasticEmail:elasticemail-java:4.2.0'
+    implementation 'com.elasticemail:elasticemail:5.0.0'
 }
 ```
 
@@ -324,19 +325,20 @@ apiKey.setApiKey(System.getenv("ELASTICEMAIL_API_KEY"));
 
 EmailsApi emailsApi = new EmailsApi(apiClient);
 
-EmailTransactionalMessageData emailData = new EmailTransactionalMessageData()
-    .recipients(new TransactionalRecipient().addToItem("recipient@example.com"))
+TransactionalEmail emailData = new TransactionalEmail()
+    .recipients(new TransactionalEmailRecipients().addToItem("recipient@example.com"))
     .content(new EmailContent()
         .from("sender@yourdomain.com")
         .subject("Test Email")
-        .addBodyItem(new BodyPart()
-            .contentType(BodyContentType.HTML)
+        .addBodyItem(new EmailBodyPart()
+            .contentType(EmailBodyType.HTML)
             .content("<h1>Hello!</h1>")
             .charset("utf-8")));
 
 try {
-    EmailSend response = emailsApi.emailsTransactionalPost(emailData);
-    System.out.println("TransactionID: " + response.getTransactionID());
+    // The other two arguments are the optional Idempotency-Key and the sub-account to send as.
+    EmailSendResult response = emailsApi.emailsTransactionalPost(emailData, null, null).getData();
+    System.out.println("TransactionId: " + response.getTransactionId());
 } catch (ApiException e) {
     System.err.println("Error " + e.getCode() + ": " + e.getResponseBody());
 }
@@ -350,7 +352,7 @@ try {
 **Requirements:** PHP 7.4+
 **Install:**
 ```bash
-composer require elasticemail/elasticemail-php
+composer require elasticemail/elasticemail-php:^5.0
 ```
 
 ### Send Transactional Email
@@ -359,23 +361,23 @@ composer require elasticemail/elasticemail-php
 require_once __DIR__ . '/vendor/autoload.php';
 
 $config = ElasticEmail\Configuration::getDefaultConfiguration()
-    ->setApiKey('X-ElasticEmail-ApiKey', getenv('ELASTICEMAIL_API_KEY'));
+    ->setApiKey('X-Auth-Token', getenv('ELASTICEMAIL_API_KEY'));
 
 $apiInstance = new ElasticEmail\Api\EmailsApi(
     new GuzzleHttp\Client(),
     $config
 );
 
-$emailData = new \ElasticEmail\Model\EmailTransactionalMessageData([
-    'recipients' => new \ElasticEmail\Model\TransactionalRecipient([
+$emailData = new \ElasticEmail\Model\TransactionalEmail([
+    'recipients' => new \ElasticEmail\Model\TransactionalEmailRecipients([
         'to' => ['recipient@example.com']
     ]),
     'content' => new \ElasticEmail\Model\EmailContent([
         'from' => 'sender@yourdomain.com',
         'subject' => 'Test Email',
         'body' => [
-            new \ElasticEmail\Model\BodyPart([
-                'content_type' => 'HTML',
+            new \ElasticEmail\Model\EmailBodyPart([
+                'content_type' => \ElasticEmail\Model\EmailBodyType::HTML,
                 'content' => '<h1>Hello!</h1>',
                 'charset' => 'utf-8'
             ])
@@ -384,8 +386,8 @@ $emailData = new \ElasticEmail\Model\EmailTransactionalMessageData([
 ]);
 
 try {
-    $result = $apiInstance->emailsTransactionalPost($emailData);
-    echo 'TransactionID: ' . $result->getTransactionId();
+    $result = $apiInstance->emailsTransactionalPost($emailData)->getData();
+    echo 'TransactionId: ' . $result->getTransactionId();
 } catch (\ElasticEmail\ApiException $e) {
     echo 'Error ' . $e->getCode() . ': ' . $e->getResponseBody();
 }
@@ -411,24 +413,25 @@ client.authentications['apikey'].apiKey = process.env.ELASTICEMAIL_API_KEY;
 
 const emailsApi = new ElasticEmail.EmailsApi();
 
-const emailData = ElasticEmail.EmailTransactionalMessageData.constructFromObject({
+const emailData = {
     Recipients: { To: ['recipient@example.com'] },
     Content: {
         From: 'sender@yourdomain.com',
         Subject: 'Test Email',
         Body: [{
-            ContentType: 'HTML',
+            ContentType: 'Html',
             Content: '<h1>Hello!</h1>',
             Charset: 'utf-8'
         }]
     }
-});
+};
 
-emailsApi.emailsTransactionalPost(emailData, (error, data) => {
+// Every method takes an optional opts object before the callback: pass {} when you have none.
+emailsApi.emailsTransactionalPost(emailData, {}, (error, data) => {
     if (error) {
         console.error('Error:', error);
     } else {
-        console.log('Success:', data);
+        console.log('Success:', data.data.TransactionId);
     }
 });
 ```
@@ -462,21 +465,22 @@ import { Configuration } from '@elasticemail/elasticemail-client-ts-angular';
 ```typescript
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { BodyContentType, EmailsService } from '@elasticemail/elasticemail-client-ts-angular';
+import { EmailBodyType, EmailsService } from '@elasticemail/elasticemail-client-ts-angular';
 
 @Injectable({ providedIn: 'root' })
 export class EmailService {
     private readonly emailsApi = inject(EmailsService);
 
     async sendTransactionalEmail(to: string, subject: string, htmlBody: string) {
-        return firstValueFrom(this.emailsApi.emailsTransactionalPost({
+        const result = await firstValueFrom(this.emailsApi.emailsTransactionalPost({
             Recipients: { To: [to] },
             Content: {
                 From: 'sender@yourdomain.com',
                 Subject: subject,
-                Body: [{ ContentType: BodyContentType.Html, Content: htmlBody, Charset: 'utf-8' }]
+                Body: [{ ContentType: EmailBodyType.Html, Content: htmlBody, Charset: 'utf-8' }]
             }
         }));
+        return result.data;
     }
 }
 ```
@@ -494,23 +498,23 @@ npm install @elasticemail/elasticemail-client-ts-axios
 
 ### Send Transactional Email
 ```typescript
-import { Configuration, EmailsApi, EmailTransactionalMessageData } from '@elasticemail/elasticemail-client-ts-axios';
+import { Configuration, EmailsApi, TransactionalEmail } from '@elasticemail/elasticemail-client-ts-axios';
 
 const config = new Configuration({ apiKey: process.env.ELASTICEMAIL_API_KEY });
 const emailsApi = new EmailsApi(config);
 
-const emailData: EmailTransactionalMessageData = {
+const emailData: TransactionalEmail = {
     Recipients: { To: ['recipient@example.com'] },
     Content: {
         From: 'sender@yourdomain.com',
         Subject: 'Test Email',
-        Body: [{ ContentType: 'HTML', Content: '<h1>Hello!</h1>', Charset: 'utf-8' }]
+        Body: [{ ContentType: 'Html', Content: '<h1>Hello!</h1>', Charset: 'utf-8' }]
     }
 };
 
 try {
     const response = await emailsApi.emailsTransactionalPost(emailData);
-    console.log(response.data);
+    console.log(response.data.data.TransactionId);
 } catch (error) {
     console.error('Error:', error);
 }
@@ -524,10 +528,10 @@ try {
 **Requirements:** Go 1.18+
 **Install:**
 ```bash
-go get github.com/elasticemail/elasticemail-go/v4@latest
+go get github.com/elasticemail/elasticemail-go/v5@latest
 ```
 
-The module path ends in `/v4` and the package name is `ElasticEmail`.
+The module path ends in `/v5` and the package name is `ElasticEmail`.
 
 ### Send Transactional Email
 ```go
@@ -538,7 +542,7 @@ import (
     "fmt"
     "os"
 
-    ElasticEmail "github.com/elasticemail/elasticemail-go/v4"
+    ElasticEmail "github.com/elasticemail/elasticemail-go/v5"
 )
 
 func main() {
@@ -548,25 +552,27 @@ func main() {
             "apikey": {Key: os.Getenv("ELASTICEMAIL_API_KEY")},
         })
 
-    html := ElasticEmail.NewBodyPart(ElasticEmail.BODYCONTENTTYPE_HTML)
+    html := ElasticEmail.NewEmailBodyPart(ElasticEmail.EMAILBODYTYPE_HTML)
     html.SetContent("<h1>Hello!</h1>")
     html.SetCharset("utf-8")
 
-    content := ElasticEmail.NewEmailContent("sender@yourdomain.com")
+    content := ElasticEmail.NewEmailContent()
+    content.SetFrom("sender@yourdomain.com")
     content.SetSubject("Test Email")
-    content.SetBody([]ElasticEmail.BodyPart{*html})
+    content.SetBody([]ElasticEmail.EmailBodyPart{*html})
 
-    recipients := ElasticEmail.NewTransactionalRecipient([]string{"recipient@example.com"})
-    emailData := ElasticEmail.NewEmailTransactionalMessageData(*recipients, *content)
+    recipients := ElasticEmail.NewTransactionalEmailRecipients([]string{"recipient@example.com"})
+    emailData := ElasticEmail.NewTransactionalEmail(*recipients, *content)
 
     resp, _, err := client.EmailsAPI.EmailsTransactionalPost(ctx).
-        EmailTransactionalMessageData(*emailData).
+        TransactionalEmail(*emailData).
         Execute()
     if err != nil {
         fmt.Printf("Error: %v\n", err)
         return
     }
-    fmt.Println(resp.GetTransactionID())
+    data := resp.GetData()
+    fmt.Println(data.GetTransactionId())
 }
 ```
 
@@ -586,18 +592,18 @@ gem install ElasticEmail
 require 'ElasticEmail'
 
 ElasticEmail.configure do |config|
-  config.api_key['X-ElasticEmail-ApiKey'] = ENV.fetch('ELASTICEMAIL_API_KEY')
+  config.api_key['X-Auth-Token'] = ENV.fetch('ELASTICEMAIL_API_KEY')
 end
 
 api_instance = ElasticEmail::EmailsApi.new
 
-email_data = ElasticEmail::EmailTransactionalMessageData.new(
-  recipients: ElasticEmail::TransactionalRecipient.new(to: ['recipient@example.com']),
+email_data = ElasticEmail::TransactionalEmail.new(
+  recipients: ElasticEmail::TransactionalEmailRecipients.new(to: ['recipient@example.com']),
   content: ElasticEmail::EmailContent.new(
     from: 'sender@yourdomain.com',
     subject: 'Test Email',
-    body: [ElasticEmail::BodyPart.new(
-      content_type: ElasticEmail::BodyContentType::HTML,
+    body: [ElasticEmail::EmailBodyPart.new(
+      content_type: ElasticEmail::EmailBodyType::HTML,
       content: '<h1>Hello!</h1>',
       charset: 'utf-8'
     )]
@@ -606,7 +612,7 @@ email_data = ElasticEmail::EmailTransactionalMessageData.new(
 
 begin
   result = api_instance.emails_transactional_post(email_data)
-  puts result
+  puts result.data.transaction_id
 rescue ElasticEmail::ApiError => e
   puts "Error: #{e}"
 end
@@ -621,7 +627,7 @@ end
 **Install:** Add to `Cargo.toml` (the crate is published on crates.io as `ElasticEmail`):
 ```toml
 [dependencies]
-ElasticEmail = "4.2"
+ElasticEmail = "5.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -630,7 +636,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 use ElasticEmail::apis::configuration::{ApiKey, Configuration};
 use ElasticEmail::apis::emails_api;
 use ElasticEmail::models::{
-    BodyContentType, BodyPart, EmailContent, EmailTransactionalMessageData, TransactionalRecipient,
+    EmailBodyPart, EmailBodyType, EmailContent, TransactionalEmail, TransactionalEmailRecipients,
 };
 
 #[tokio::main]
@@ -644,22 +650,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let content = EmailContent {
+        from: Some("sender@yourdomain.com".to_string()),
         subject: Some("Test Email".to_string()),
-        body: Some(vec![BodyPart {
+        body: Some(vec![EmailBodyPart {
             content: Some("<h1>Hello!</h1>".to_string()),
             charset: Some("utf-8".to_string()),
-            ..BodyPart::new(BodyContentType::Html)
+            ..EmailBodyPart::new(EmailBodyType::Html)
         }]),
-        ..EmailContent::new("sender@yourdomain.com".to_string())
+        ..EmailContent::new()
     };
 
-    let email_data = EmailTransactionalMessageData::new(
-        TransactionalRecipient::new(vec!["recipient@example.com".to_string()]),
+    let email_data = TransactionalEmail::new(
+        TransactionalEmailRecipients::new(vec!["recipient@example.com".to_string()]),
         content,
     );
 
     match emails_api::emails_transactional_post(&config, email_data).await {
-        Ok(result) => println!("{:?}", result.transaction_id),
+        Ok(result) => println!("{}", result.data.transaction_id),
         Err(e) => eprintln!("Error: {e}"),
     }
     Ok(())
@@ -685,25 +692,25 @@ Model constructors take the API field names (`To`, `From`, `ContentType`); resul
 use strict;
 use warnings;
 use ElasticEmail::EmailsApi;
-use ElasticEmail::Object::EmailTransactionalMessageData;
-use ElasticEmail::Object::TransactionalRecipient;
+use ElasticEmail::Object::TransactionalEmail;
+use ElasticEmail::Object::TransactionalEmailRecipients;
 use ElasticEmail::Object::EmailContent;
-use ElasticEmail::Object::BodyPart;
+use ElasticEmail::Object::EmailBodyPart;
 
 my $emails = ElasticEmail::EmailsApi->new(
-    api_key => { 'X-ElasticEmail-ApiKey' => $ENV{ELASTICEMAIL_API_KEY} },
+    api_key => { 'X-Auth-Token' => $ENV{ELASTICEMAIL_API_KEY} },
 );
 
-my $message = ElasticEmail::Object::EmailTransactionalMessageData->new(
-    Recipients => ElasticEmail::Object::TransactionalRecipient->new(
+my $message = ElasticEmail::Object::TransactionalEmail->new(
+    Recipients => ElasticEmail::Object::TransactionalEmailRecipients->new(
         To => ['recipient@example.com'],
     ),
     Content => ElasticEmail::Object::EmailContent->new(
         From    => 'sender@yourdomain.com',
         Subject => 'Test Email',
         Body    => [
-            ElasticEmail::Object::BodyPart->new(
-                ContentType => 'HTML',
+            ElasticEmail::Object::EmailBodyPart->new(
+                ContentType => 'Html',
                 Content     => '<h1>Hello!</h1>',
             ),
         ],
@@ -711,12 +718,12 @@ my $message = ElasticEmail::Object::EmailTransactionalMessageData->new(
 );
 
 my $result = eval {
-    $emails->emails_transactional_post(email_transactional_message_data => $message);
+    $emails->emails_transactional_post(transactional_email => $message);
 };
 if ($@) {
-    warn "Error: $@";    # e.g. "API Exception(401): Unauthorized ..."
+    warn "Error: $@";    # e.g. "API Exception(401): Unauthorized ..." and the problem+json body
 } else {
-    print "TransactionID: ", $result->transaction_id, "\n";
+    print "TransactionId: ", $result->data->transaction_id, "\n";
 }
 ```
 
@@ -733,20 +740,20 @@ chmod u+x ElasticEmail
 ```
 
 ### Usage
-The Bash client is a single `ElasticEmail` CLI script (not a sourced library). Each API operation is a subcommand named after its operationId (`emailsTransactionalPost`, `contactsGet`, ...). Pass `--host` (without `/v4`) before the operation, and the API key as a `HEADER:VALUE` argument after it. Run `./ElasticEmail <operation> -h` for per-operation help and `--dry-run` to print the cURL command.
+The Bash client is a single `ElasticEmail` CLI script (not a sourced library). Each API operation is a subcommand named after its operationId (`emailsTransactionalPost`, `contactsGet`, ...). Pass `--host` (without `/v5`) before the operation, and the API key as a `HEADER:VALUE` argument after it. Run `./ElasticEmail <operation> -h` for per-operation help and `--dry-run` to print the cURL command.
 
 ```bash
 export ELASTICEMAIL_API_KEY="YOUR_API_KEY"
 
 # Send transactional email (JSON body read from stdin via "-")
 cat <<'JSON' | ./ElasticEmail --host "https://api.elasticemail.com" --content-type json \
-  emailsTransactionalPost - "X-ElasticEmail-ApiKey:$ELASTICEMAIL_API_KEY"
+  emailsTransactionalPost - "X-Auth-Token:$ELASTICEMAIL_API_KEY"
 {
   "Recipients": { "To": ["recipient@example.com"] },
   "Content": {
     "From": "sender@yourdomain.com",
     "Subject": "Test",
-    "Body": [{ "ContentType": "HTML", "Content": "<h1>Hello!</h1>" }]
+    "Body": [{ "ContentType": "Html", "Content": "<h1>Hello!</h1>" }]
   }
 }
 JSON
@@ -766,7 +773,7 @@ The class-based SDKs share the same API classes. Names follow each language's co
 | `EmailsApi` | Send transactional, bulk, and merge emails |
 | `EventsApi` | Delivery event retrieval |
 | `FilesApi` | File upload and management |
-| `InboundRouteApi` | Inbound email routing configuration |
+| `InboundRoutesApi` | Inbound email routing configuration |
 | `ListsApi` | Contact list management |
 | `SecurityApi` | API key and SMTP credential management |
 | `SegmentsApi` | Dynamic segment CRUD |
@@ -775,4 +782,4 @@ The class-based SDKs share the same API classes. Names follow each language's co
 | `SuppressionsApi` | Bounce, complaint, and unsubscribe management |
 | `TemplatesApi` | Email template CRUD |
 | `VerificationsApi` | Email address verification |
-| `WebhookApi` | Webhook management for delivery events |
+| `WebhooksApi` | Webhook management for delivery events |

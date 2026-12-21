@@ -4,12 +4,12 @@
 
 # Elastic Email Agent Skills
 
-Official agent skills that teach Claude and other AI coding assistants to work with the [Elastic Email](https://elasticemail.com) REST API v4.
+Official agent skills that teach Claude and other AI coding assistants to work with the [Elastic Email](https://elasticemail.com) REST API v5.
 
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skills-SKILL.md-D97757?logo=claude&logoColor=white)](https://agentskills.io)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-ready-D97757?logo=claude&logoColor=white)](https://docs.claude.com/en/docs/claude-code/skills)
-[![MCP](https://img.shields.io/badge/MCP-hosted%20server-111111?logo=modelcontextprotocol&logoColor=white)](https://help.elasticemail.com/en/articles/12595879-elastic-email-mcp)
-[![API](https://img.shields.io/badge/API-v4-0A7BBB)](https://elasticemail.com/developers/api-documentation/rest-api)
+[![MCP](https://img.shields.io/badge/MCP-hosted%20server-111111?logo=modelcontextprotocol&logoColor=white)](https://docs.elasticemail.com/docs/mcp-server)
+[![API](https://img.shields.io/badge/API-v5-0A7BBB)](https://docs.elasticemail.com/docs/api-reference/v5)
 [![SDKs](https://img.shields.io/badge/SDKs-12%20languages-0A7BBB)](#supported-languages)
 [![License: MIT](https://img.shields.io/github/license/ElasticEmail/elasticemail-skills?color=yellow)](LICENSE)
 
@@ -90,7 +90,7 @@ Zip the `skills/elastic-email-api` folder and upload it in **Settings → Capabi
 ## Quick start
 
 > [!IMPORTANT]
-> Elastic Email only sends from verified domains. Before your first send, [verify your sending domain](https://help.elasticemail.com/en/articles/4934400-how-to-verify-your-domain) and use an address on that domain as the sender.
+> Elastic Email only sends from verified domains. Before your first send, [verify your sending domain](https://docs.elasticemail.com/docs/verify-domain) and use an address on that domain as the sender.
 
 Once the skill is installed, ask your assistant in plain language. It loads the skill automatically when a request mentions Elastic Email:
 
@@ -109,15 +109,15 @@ Why am I getting 403 from the Elastic Email API when I create a campaign?
 A request like "send a transactional email with cURL" produces a call like this:
 
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/emails/transactional" \
-  -H "X-ElasticEmail-ApiKey: $ELASTICEMAIL_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/emails/transactional" \
+  -H "X-Auth-Token: $ELASTICEMAIL_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Recipients": { "To": ["john.doe@example.com"] },
     "Content": {
       "From": "My App <no-reply@yourdomain.com>",
       "Subject": "Welcome aboard!",
-      "Body": [{ "ContentType": "HTML", "Content": "<h1>Hello!</h1>" }]
+      "Body": [{ "ContentType": "Html", "Content": "<h1>Hello!</h1>" }]
     }
   }'
 ```
@@ -129,38 +129,39 @@ import os
 
 import ElasticEmail
 from ElasticEmail.models import (
-    BodyContentType,
-    BodyPart,
+    EmailBodyPart,
+    EmailBodyType,
     EmailContent,
-    EmailTransactionalMessageData,
-    TransactionalRecipient,
+    TransactionalEmail,
+    TransactionalEmailRecipients,
 )
 
 configuration = ElasticEmail.Configuration()
 configuration.api_key["apikey"] = os.environ["ELASTICEMAIL_API_KEY"]
 
-message = EmailTransactionalMessageData(
-    recipients=TransactionalRecipient(to=["john.doe@example.com"]),
+message = TransactionalEmail(
+    recipients=TransactionalEmailRecipients(to=["john.doe@example.com"]),
     content=EmailContent(
         var_from="My App <no-reply@yourdomain.com>",
         subject="Welcome aboard!",
-        body=[BodyPart(content_type=BodyContentType.HTML, content="<h1>Hello!</h1>")],
+        body=[EmailBodyPart(content_type=EmailBodyType.HTML, content="<h1>Hello!</h1>")],
     ),
 )
 
 with ElasticEmail.ApiClient(configuration) as api_client:
     result = ElasticEmail.EmailsApi(api_client).emails_transactional_post(message)
-    print(result.transaction_id)
+    print(result.data.transaction_id)
 ```
 
 ### Connect the MCP server
 
-The skill also covers the hosted [Elastic Email MCP server](https://help.elasticemail.com/en/articles/12595879-elastic-email-mcp). Add it to any MCP client (VS Code, Cursor, Claude Code and others):
+The skill also covers the hosted [Elastic Email MCP server](https://docs.elasticemail.com/docs/mcp-server). Add it to any MCP client (VS Code, Cursor, Claude Code and others):
 
 ```json
 {
   "servers": {
-    "elasticemail.mcp": {
+    "elasticemail": {
+      "type": "http",
       "url": "https://mcp.elasticemail.com",
       "headers": {
         "X-Auth-Token": "YOUR_API_KEY"
@@ -176,7 +177,7 @@ Prefer to run it yourself? Use the [self-hosted .NET MCP server](https://github.
 
 | Skill | What it covers |
 | --- | --- |
-| [`elastic-email-api`](skills/elastic-email-api/SKILL.md) | The full REST API v4 (15 endpoint groups), all 12 official SDKs, the MCP server, authentication, API limits, error handling and common workflows |
+| [`elastic-email-api`](skills/elastic-email-api/SKILL.md) | The full REST API v5 (16 endpoint groups), all 12 official SDKs, the MCP server, authentication, API limits, error handling and common workflows |
 
 The skill keeps `SKILL.md` short and loads detailed references only when needed:
 
@@ -218,12 +219,12 @@ The skill knows the setup and conventions of every official Elastic Email SDK:
 | --- | --- | --- |
 | Python | `ElasticEmail` (PyPI) | [elasticemail-python](https://github.com/ElasticEmail/elasticemail-python) |
 | C# / .NET | `ElasticEmail` (NuGet) | [elasticemail-csharp](https://github.com/ElasticEmail/elasticemail-csharp) |
-| Java | `com.github.ElasticEmail:elasticemail-java` (JitPack) | [elasticemail-java](https://github.com/ElasticEmail/elasticemail-java) |
+| Java | `com.elasticemail:elasticemail` (Maven Central) | [elasticemail-java](https://github.com/ElasticEmail/elasticemail-java) |
 | PHP | `elasticemail/elasticemail-php` (Packagist) | [elasticemail-php](https://github.com/ElasticEmail/elasticemail-php) |
 | JavaScript | `@elasticemail/elasticemail-client` (npm) | [elasticemail-js](https://github.com/ElasticEmail/elasticemail-js) |
 | TypeScript (Angular) | `@elasticemail/elasticemail-client-ts-angular` (npm) | [elasticemail-ts-angular](https://github.com/ElasticEmail/elasticemail-ts-angular) |
 | TypeScript (Axios) | `@elasticemail/elasticemail-client-ts-axios` (npm) | [elasticemail-ts-axios](https://github.com/ElasticEmail/elasticemail-ts-axios) |
-| Go | `github.com/elasticemail/elasticemail-go/v4` | [elasticemail-go](https://github.com/ElasticEmail/elasticemail-go) |
+| Go | `github.com/elasticemail/elasticemail-go/v5` | [elasticemail-go](https://github.com/ElasticEmail/elasticemail-go) |
 | Ruby | `ElasticEmail` (RubyGems) | [elasticemail-ruby](https://github.com/ElasticEmail/elasticemail-ruby) |
 | Rust | `ElasticEmail` (crates.io) | [elasticemail-rust](https://github.com/ElasticEmail/elasticemail-rust) |
 | Perl | `ElasticEmail::*` modules (from GitHub) | [elasticemail-perl](https://github.com/ElasticEmail/elasticemail-perl) |
@@ -233,17 +234,17 @@ The skill knows the setup and conventions of every official Elastic Email SDK:
 
 | Method | Where it's used | How |
 | --- | --- | --- |
-| API key | REST API and SDKs | `X-ElasticEmail-ApiKey` header |
-| API key | MCP server | `X-Auth-Token` header |
-| SMTP credentials | SMTP relay (`smtp.elasticemail.com`, port 2525) | Account email as username, API key or SMTP credential as password |
+| API key | REST API and SDKs | `X-Auth-Token` header |
+| API key or account sign-in (OAuth) | MCP server | `X-Auth-Token` header |
+| SMTP credentials | SMTP relay (`smtp.elasticemail.com`, port 2525) | SMTP credential username and password, created in **Settings → SMTP** (not the API key) |
 
 Give each API key only the access levels it needs (for example `SendHttp` for sending only). The skill's [authentication reference](skills/elastic-email-api/references/authentication.md) lists them all.
 
 ## API limits
 
 - Up to 20 concurrent connections per account
-- 600-second timeout per request
-- 20 MB maximum email size, including attachments
+- 50-second timeout per request (gateway `504` after that); `429` with `rate_limited` when you send too fast
+- 10 MB maximum email size, including attachments
 
 ## Versioning
 
@@ -254,7 +255,7 @@ Skills follow [semantic versioning](https://semver.org). The version is set in e
 
 | Skill | Version | API version |
 | --- | --- | --- |
-| `elastic-email-api` | 1.0.0 | v4 |
+| `elastic-email-api` | 2.0.0 | v5 |
 
 </details>
 
@@ -274,7 +275,7 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 > The fastest way to get help is the **chat widget on [elasticemail.com](https://elasticemail.com)**. Our support team can help with your account, sending, deliverability and API questions.
 
 - 💬 [Chat with support on elasticemail.com](https://elasticemail.com) (preferred)
-- 📚 [API documentation](https://elasticemail.com/developers/api-documentation/rest-api)
+- 📚 [API documentation](https://docs.elasticemail.com/docs/api-reference/v5)
 - 🧪 [Examples repository](https://github.com/ElasticEmail/elasticemail-examples)
 - 🐛 [GitHub issues](https://github.com/ElasticEmail/elasticemail-skills/issues), for problems with these skills only
 

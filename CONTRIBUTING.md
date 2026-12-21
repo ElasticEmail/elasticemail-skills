@@ -13,7 +13,7 @@ This means:
 
 - **Keep `SKILL.md` focused.** Put long tables and exhaustive examples in `references/` and link to them from `SKILL.md`.
 - **The `description` field is the trigger.** Changes to it affect when the skill activates, so explain the reason in your pull request.
-- **Facts must match the API.** Endpoints, parameters and models come from the [Elastic Email REST API v4](https://elasticemail.com/developers/api-documentation/rest-api) and its [OpenAPI specification](https://api.elasticemail.com/public/v4/swagger). SDK samples must match the current release of the matching [SDK repository](https://github.com/ElasticEmail).
+- **Facts must match the API.** Endpoints, parameters and models come from the [Elastic Email REST API v5](https://docs.elasticemail.com/docs/api-reference/v5) and its [OpenAPI specification](https://api.elasticemail.com/public/v5/swagger). SDK samples must match the current release of the matching [SDK repository](https://github.com/ElasticEmail).
 
 If you're not sure where a change belongs, open an issue first and ask.
 

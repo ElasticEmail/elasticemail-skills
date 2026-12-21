@@ -8,8 +8,8 @@ Complete, copy-paste-ready examples for the most common email operations using b
 
 ### cURL
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/emails/transactional" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/emails/transactional" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Recipients": {
@@ -21,7 +21,7 @@ curl -X POST "https://api.elasticemail.com/v4/emails/transactional" \
       "Subject": "Order Confirmation #12345",
       "Body": [
         {
-          "ContentType": "HTML",
+          "ContentType": "Html",
           "Content": "<h1>Thank you for your order!</h1><p>Order #12345 has been confirmed.</p>",
           "Charset": "utf-8"
         },
@@ -33,9 +33,25 @@ curl -X POST "https://api.elasticemail.com/v4/emails/transactional" \
       ]
     },
     "Options": {
-      "Channel": "OrderConfirmations"
+      "ChannelName": "OrderConfirmations"
     }
   }'
+```
+
+### Send with Attachments (cURL)
+Files go as multipart parts of the same request: a `message` part with the JSON, then one `attachments` part per file (raw bytes, not base64).
+```bash
+curl -X POST "https://api.elasticemail.com/v5/emails/transactional/with-attachments" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
+  -F 'message={
+    "Recipients": { "To": ["recipient@example.com"] },
+    "Content": {
+      "From": "sender@yourdomain.com",
+      "Subject": "Your invoice",
+      "Body": [{ "ContentType": "Html", "Content": "<p>Your invoice is attached.</p>" }]
+    }
+  };type=application/json' \
+  -F 'attachments=@invoice.pdf;type=application/pdf'
 ```
 
 ### Python
@@ -43,11 +59,11 @@ curl -X POST "https://api.elasticemail.com/v4/emails/transactional" \
 import os
 import ElasticEmail
 from ElasticEmail.models import (
-    BodyContentType,
-    BodyPart,
+    EmailBodyPart,
+    EmailBodyType,
     EmailContent,
-    EmailTransactionalMessageData,
-    TransactionalRecipient,
+    TransactionalEmail,
+    TransactionalEmailRecipients,
 )
 
 configuration = ElasticEmail.Configuration()
@@ -56,8 +72,8 @@ configuration.api_key["apikey"] = os.environ["ELASTICEMAIL_API_KEY"]
 with ElasticEmail.ApiClient(configuration) as api_client:
     api_instance = ElasticEmail.EmailsApi(api_client)
 
-    email_data = EmailTransactionalMessageData(
-        recipients=TransactionalRecipient(
+    email_data = TransactionalEmail(
+        recipients=TransactionalEmailRecipients(
             to=["recipient@example.com"],
         ),
         content=EmailContent(
@@ -65,13 +81,13 @@ with ElasticEmail.ApiClient(configuration) as api_client:
             reply_to="reply@yourdomain.com",
             subject="Order Confirmation #12345",
             body=[
-                BodyPart(
-                    content_type=BodyContentType.HTML,
+                EmailBodyPart(
+                    content_type=EmailBodyType.HTML,
                     content="<h1>Thank you!</h1><p>Order #12345 confirmed.</p>",
                     charset="utf-8",
                 ),
-                BodyPart(
-                    content_type=BodyContentType.PLAINTEXT,
+                EmailBodyPart(
+                    content_type=EmailBodyType.PLAINTEXT,
                     content="Thank you! Order #12345 confirmed.",
                     charset="utf-8",
                 ),
@@ -81,8 +97,8 @@ with ElasticEmail.ApiClient(configuration) as api_client:
 
     try:
         response = api_instance.emails_transactional_post(email_data)
-        print(f"TransactionID: {response.transaction_id}")
-        print(f"MessageID: {response.message_id}")
+        print(f"TransactionId: {response.data.transaction_id}")
+        print(f"MessageId: {response.data.message_id}")
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
 ```
@@ -96,12 +112,12 @@ using ElasticEmail.Client;
 using ElasticEmail.Model;
 
 var config = new Configuration();
-config.ApiKey.Add("X-ElasticEmail-ApiKey", Environment.GetEnvironmentVariable("ELASTICEMAIL_API_KEY"));
+config.ApiKey.Add("X-Auth-Token", Environment.GetEnvironmentVariable("ELASTICEMAIL_API_KEY"));
 
 var emailsApi = new EmailsApi(config);
 
-var emailData = new EmailTransactionalMessageData(
-    recipients: new TransactionalRecipient(
+var emailData = new TransactionalEmail(
+    recipients: new TransactionalEmailRecipients(
         to: new List<string> { "recipient@example.com" }
     ),
     content: new EmailContent
@@ -109,11 +125,11 @@ var emailData = new EmailTransactionalMessageData(
         From = "sender@yourdomain.com",
         ReplyTo = "reply@yourdomain.com",
         Subject = "Order Confirmation #12345",
-        Body = new List<BodyPart>
+        Body = new List<EmailBodyPart>
         {
-            new BodyPart(BodyContentType.HTML,
+            new EmailBodyPart(EmailBodyType.Html,
                 "<h1>Thank you!</h1><p>Order #12345 confirmed.</p>", "utf-8"),
-            new BodyPart(BodyContentType.PlainText,
+            new EmailBodyPart(EmailBodyType.PlainText,
                 "Thank you! Order #12345 confirmed.", "utf-8")
         }
     }
@@ -121,9 +137,9 @@ var emailData = new EmailTransactionalMessageData(
 
 try
 {
-    var response = emailsApi.EmailsTransactionalPost(emailData);
-    Console.WriteLine($"TransactionID: {response.TransactionID}");
-    Console.WriteLine($"MessageID: {response.MessageID}");
+    var response = emailsApi.EmailsTransactionalPost(emailData).Data;
+    Console.WriteLine($"TransactionId: {response.TransactionId}");
+    Console.WriteLine($"MessageId: {response.MessageId}");
 }
 catch (ApiException e)
 {
@@ -137,20 +153,20 @@ catch (ApiException e)
 require_once __DIR__ . '/vendor/autoload.php';
 
 $config = ElasticEmail\Configuration::getDefaultConfiguration()
-    ->setApiKey('X-ElasticEmail-ApiKey', getenv('ELASTICEMAIL_API_KEY'));
+    ->setApiKey('X-Auth-Token', getenv('ELASTICEMAIL_API_KEY'));
 
 $apiInstance = new ElasticEmail\Api\EmailsApi(new GuzzleHttp\Client(), $config);
 
-$emailData = new \ElasticEmail\Model\EmailTransactionalMessageData([
-    'recipients' => new \ElasticEmail\Model\TransactionalRecipient([
+$emailData = new \ElasticEmail\Model\TransactionalEmail([
+    'recipients' => new \ElasticEmail\Model\TransactionalEmailRecipients([
         'to' => ['recipient@example.com']
     ]),
     'content' => new \ElasticEmail\Model\EmailContent([
         'from' => 'sender@yourdomain.com',
         'subject' => 'Order Confirmation #12345',
         'body' => [
-            new \ElasticEmail\Model\BodyPart([
-                'content_type' => 'HTML',
+            new \ElasticEmail\Model\EmailBodyPart([
+                'content_type' => \ElasticEmail\Model\EmailBodyType::HTML,
                 'content' => '<h1>Thank you!</h1><p>Order #12345 confirmed.</p>',
                 'charset' => 'utf-8'
             ])
@@ -159,8 +175,8 @@ $emailData = new \ElasticEmail\Model\EmailTransactionalMessageData([
 ]);
 
 try {
-    $result = $apiInstance->emailsTransactionalPost($emailData);
-    echo "TransactionID: " . $result->getTransactionId();
+    $result = $apiInstance->emailsTransactionalPost($emailData)->getData();
+    echo "TransactionId: " . $result->getTransactionId();
 } catch (\ElasticEmail\ApiException $e) {
     echo "Error " . $e->getCode() . ": " . $e->getResponseBody();
 }
@@ -172,26 +188,29 @@ try {
 
 ### cURL
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/emails" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/emails" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "Recipients": {
-      "To": ["user1@example.com", "user2@example.com", "user3@example.com"]
-    },
+    "Recipients": [
+      { "Email": "user1@example.com", "Fields": [{ "Name": "firstname", "Value": "Alice" }] },
+      { "Email": "user2@example.com", "Fields": [{ "Name": "firstname", "Value": "Bob" }] },
+      { "Email": "user3@example.com", "Fields": [{ "Name": "firstname", "Value": "Carol" }] }
+    ],
     "Content": {
       "From": "newsletter@yourdomain.com",
       "Subject": "Weekly Newsletter - {date}",
+      "Merge": [{ "Name": "date", "Value": "June 2" }],
       "Body": [
         {
-          "ContentType": "HTML",
+          "ContentType": "Html",
           "Content": "<h1>Hello {firstname}!</h1><p>Here is your weekly update.</p>",
           "Charset": "utf-8"
         }
       ]
     },
     "Options": {
-      "Channel": "WeeklyNewsletter"
+      "ChannelName": "WeeklyNewsletter"
     }
   }'
 ```
@@ -200,11 +219,12 @@ curl -X POST "https://api.elasticemail.com/v4/emails" \
 ```python
 import ElasticEmail
 from ElasticEmail.models import (
-    BodyContentType,
-    BodyPart,
+    BulkEmail,
+    BulkEmailRecipient,
+    EmailBodyPart,
+    EmailBodyType,
     EmailContent,
-    EmailMessageData,
-    EmailRecipient,
+    EmailMergeField,
 )
 
 # `configuration` as in the transactional example above
@@ -212,16 +232,16 @@ from ElasticEmail.models import (
 with ElasticEmail.ApiClient(configuration) as api_client:
     api_instance = ElasticEmail.EmailsApi(api_client)
 
-    email_data = EmailMessageData(
+    email_data = BulkEmail(
         recipients=[
-            EmailRecipient(email="user1@example.com", fields={"firstname": "Alice"}),
-            EmailRecipient(email="user2@example.com", fields={"firstname": "Bob"}),
+            BulkEmailRecipient(email="user1@example.com", fields=[EmailMergeField(name="firstname", value="Alice")]),
+            BulkEmailRecipient(email="user2@example.com", fields=[EmailMergeField(name="firstname", value="Bob")]),
         ],
         content=EmailContent(
             var_from="newsletter@yourdomain.com",
             subject="Weekly Newsletter",
-            body=[BodyPart(
-                content_type=BodyContentType.HTML,
+            body=[EmailBodyPart(
+                content_type=EmailBodyType.HTML,
                 content="<h1>Hello {firstname}!</h1><p>Your weekly update.</p>",
                 charset="utf-8",
             )],
@@ -230,7 +250,7 @@ with ElasticEmail.ApiClient(configuration) as api_client:
 
     try:
         response = api_instance.emails_post(email_data)
-        print(f"TransactionID: {response.transaction_id}")
+        print(f"TransactionId: {response.data.transaction_id}")
     except ElasticEmail.ApiException as e:
         print(f"Error: {e}")
 ```
@@ -241,54 +261,57 @@ with ElasticEmail.ApiClient(configuration) as api_client:
 
 ### Add Contacts (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/contacts?listnames=Newsletter" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/contacts" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '[
-    {
-      "Email": "john@example.com",
-      "Status": "Active",
-      "FirstName": "John",
-      "LastName": "Smith"
-    },
-    {
-      "Email": "jane@example.com",
-      "Status": "Active",
-      "FirstName": "Jane",
-      "LastName": "Doe"
-    }
-  ]'
+  -d '{
+    "Contacts": [
+      {
+        "Email": "john@example.com",
+        "Status": "Active",
+        "FirstName": "John",
+        "LastName": "Smith"
+      },
+      {
+        "Email": "jane@example.com",
+        "Status": "Active",
+        "FirstName": "Jane",
+        "LastName": "Doe"
+      }
+    ],
+    "ListNames": ["Newsletter"]
+  }'
 ```
 
 ### Get Contact (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/contacts/john@example.com" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/contacts/john@example.com" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Update Contact (cURL)
 ```bash
-curl -X PUT "https://api.elasticemail.com/v4/contacts/john@example.com" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X PATCH "https://api.elasticemail.com/v5/contacts/john@example.com" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "FirstName": "Jonathan",
-    "CustomFields": {
-      "company": "Acme Inc"
-    }
+    "CustomFields": [
+      { "Name": "company", "Value": "Acme Inc" }
+    ]
   }'
 ```
 
 ### Delete Contact (cURL)
 ```bash
-curl -X DELETE "https://api.elasticemail.com/v4/contacts/john@example.com" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X DELETE "https://api.elasticemail.com/v5/contacts/john@example.com" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Bulk Delete Contacts (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/contacts/delete" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/contacts/delete" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Emails": ["user1@example.com", "user2@example.com"]
@@ -296,10 +319,13 @@ curl -X POST "https://api.elasticemail.com/v4/contacts/delete" \
 ```
 
 ### Import Contacts from CSV (cURL)
+The file is the raw request body (not multipart), with its name in `Content-Disposition`. The list must already exist.
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/contacts/import?listName=Imported&encodingName=utf-8" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
-  -F "file=@contacts.csv"
+curl -X POST "https://api.elasticemail.com/v5/contacts/import?listName=Imported&encodingName=utf-8" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
+  -H "Content-Type: text/csv" \
+  -H 'Content-Disposition: attachment; filename="contacts.csv"' \
+  --data-binary @contacts.csv
 ```
 
 CSV format:
@@ -311,9 +337,11 @@ jane@example.com,Jane,Doe,Active
 
 ### Export Contacts (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/contacts/export?fileFormat=Csv&compressionFormat=None&fileName=export.csv" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X POST "https://api.elasticemail.com/v5/contacts/export/all?fileFormat=Csv&compressionFormat=None&fileName=export.csv" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
+
+The response is `202 Accepted`; poll `GET /contacts/export/{id}/status` (the response's `poll`) until the export is `Ready`.
 
 ---
 
@@ -321,11 +349,11 @@ curl -X POST "https://api.elasticemail.com/v4/contacts/export?fileFormat=Csv&com
 
 ### Create List (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/lists" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/lists" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "ListName": "VIP Customers",
+    "Name": "VIP Customers",
     "AllowUnsubscribe": true,
     "Emails": ["vip1@example.com", "vip2@example.com"]
   }'
@@ -333,14 +361,14 @@ curl -X POST "https://api.elasticemail.com/v4/lists" \
 
 ### Get All Lists (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/lists" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/lists" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Add Contacts to List (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/lists/VIP%20Customers/contacts" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/lists/VIP%20Customers/contacts" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Emails": ["newvip@example.com"]
@@ -349,8 +377,8 @@ curl -X POST "https://api.elasticemail.com/v4/lists/VIP%20Customers/contacts" \
 
 ### Delete List (cURL)
 ```bash
-curl -X DELETE "https://api.elasticemail.com/v4/lists/VIP%20Customers" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X DELETE "https://api.elasticemail.com/v5/lists/VIP%20Customers" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ---
@@ -359,8 +387,8 @@ curl -X DELETE "https://api.elasticemail.com/v4/lists/VIP%20Customers" \
 
 ### Create Template (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/templates" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/templates" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Name": "Welcome Email",
@@ -378,14 +406,14 @@ curl -X POST "https://api.elasticemail.com/v4/templates" \
 
 ### Load Template (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/templates/Welcome%20Email" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/templates/Welcome%20Email" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Send Email with Template (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/emails/transactional" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/emails/transactional" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Recipients": {
@@ -394,10 +422,10 @@ curl -X POST "https://api.elasticemail.com/v4/emails/transactional" \
     "Content": {
       "From": "welcome@yourdomain.com",
       "TemplateName": "Welcome Email",
-      "Merge": {
-        "firstname": "Alice",
-        "company": "Acme Inc"
-      }
+      "Merge": [
+        { "Name": "firstname", "Value": "Alice" },
+        { "Name": "company", "Value": "Acme Inc" }
+      ]
     }
   }'
 ```
@@ -408,8 +436,8 @@ curl -X POST "https://api.elasticemail.com/v4/emails/transactional" \
 
 ### Create Campaign (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/campaigns" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/campaigns" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Name": "Spring Sale 2025",
@@ -421,10 +449,7 @@ curl -X POST "https://api.elasticemail.com/v4/campaigns" \
       "From": "marketing@yourdomain.com",
       "ReplyTo": "support@yourdomain.com",
       "Subject": "Exclusive Spring Sale!",
-      "TemplateName": "Spring Sale Template",
-      "Merge": {
-        "discount": "25%"
-      }
+      "TemplateName": "Spring Sale Template"
     }],
     "Status": "Active"
   }'
@@ -432,20 +457,20 @@ curl -X POST "https://api.elasticemail.com/v4/campaigns" \
 
 ### List Campaigns (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/campaigns?limit=50&offset=0" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/campaigns?limit=50&offset=0" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Pause Campaign (cURL)
 ```bash
-curl -X PUT "https://api.elasticemail.com/v4/campaigns/Spring%20Sale%202025/pause" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X PUT "https://api.elasticemail.com/v5/campaigns/Spring%20Sale%202025/pause" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Delete Campaign (cURL)
 ```bash
-curl -X DELETE "https://api.elasticemail.com/v4/campaigns/Spring%20Sale%202025" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X DELETE "https://api.elasticemail.com/v5/campaigns/Spring%20Sale%202025" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ---
@@ -454,32 +479,30 @@ curl -X DELETE "https://api.elasticemail.com/v4/campaigns/Spring%20Sale%202025" 
 
 ### Add Domain (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/domains" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/domains" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "Domain": "yourdomain.com"
+    "Name": "yourdomain.com"
   }'
 ```
 
 ### Verify Domain (cURL)
 ```bash
-curl -X PUT "https://api.elasticemail.com/v4/domains/yourdomain.com/verification" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '"Http"'
+curl -X PUT "https://api.elasticemail.com/v5/domains/yourdomain.com/verification?trackingType=Http" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Set Default Domain (cURL)
 ```bash
-curl -X PATCH "https://api.elasticemail.com/v4/domains/sender@yourdomain.com/default" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X PATCH "https://api.elasticemail.com/v5/domains/sender@yourdomain.com/default" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### List Domains (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/domains" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/domains" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ---
@@ -488,26 +511,26 @@ curl -X GET "https://api.elasticemail.com/v4/domains" \
 
 ### Get Overall Statistics (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/statistics?from=2025-01-01T00:00:00" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/statistics?from=2025-01-01T00:00:00Z" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Get Campaign Statistics (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/statistics/campaigns/Spring%20Sale%202025" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/statistics/campaigns/Spring%20Sale%202025" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Check Email Transaction Status (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/emails/TRANSACTION_ID/status?showDelivered=true&showOpened=true&showClicked=true&showFailed=true" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/emails/TRANSACTION_ID/status?includeRecipients=true" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Get Delivery Events (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/events?from=2025-01-01T00:00:00&limit=100" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/events?from=2025-01-01T00:00:00Z&limit=100" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ---
@@ -516,22 +539,23 @@ curl -X GET "https://api.elasticemail.com/v4/events?from=2025-01-01T00:00:00&lim
 
 ### Get All Suppressions (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/suppressions?limit=100" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/suppressions?limit=100" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Add Bounce Suppression (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/suppressions/bounces" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/suppressions/bounces" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '["bounced@example.com"]'
+  -d '{ "Emails": ["bounced@example.com"] }'
 ```
 
 ### Remove from Suppression (cURL)
+Set `humanApproved=true` only after a person has checked the suppression and approved removing it.
 ```bash
-curl -X DELETE "https://api.elasticemail.com/v4/suppressions/bounces?email=bounced@example.com" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X DELETE "https://api.elasticemail.com/v5/suppressions/bounced@example.com?humanApproved=true" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ---
@@ -540,23 +564,27 @@ curl -X DELETE "https://api.elasticemail.com/v4/suppressions/bounces?email=bounc
 
 ### Verify Single Email (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/verifications" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '"test@example.com"'
+curl -X POST "https://api.elasticemail.com/v5/verifications/test@example.com" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Bulk Verify from File (cURL)
+Upload the CSV as the raw request body, then start the verification with the `id` the upload returns:
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/verifications/files" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
-  -F "file=@emails_to_verify.csv"
+curl -X POST "https://api.elasticemail.com/v5/verifications/files" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
+  -H "Content-Type: text/csv" \
+  -H 'Content-Disposition: attachment; filename="emails_to_verify.csv"' \
+  --data-binary @emails_to_verify.csv
+
+curl -X POST "https://api.elasticemail.com/v5/verifications/files/FILE_ID/start" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Get Verification Result (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/verifications/test@example.com" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/verifications/test@example.com" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ---
@@ -564,22 +592,25 @@ curl -X GET "https://api.elasticemail.com/v4/verifications/test@example.com" \
 ## 11. File Management
 
 ### Upload File (cURL)
+The file is the raw request body, with its name in `Content-Disposition`. Attach it to emails by name with `Content.AttachFiles`.
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/files?expiresAfterDays=30" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
-  -F "file=@attachment.pdf"
+curl -X POST "https://api.elasticemail.com/v5/files?expiresAfterDays=30" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
+  -H "Content-Type: application/pdf" \
+  -H 'Content-Disposition: attachment; filename="attachment.pdf"' \
+  --data-binary @attachment.pdf
 ```
 
 ### List Files (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/files" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/files" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Delete File (cURL)
 ```bash
-curl -X DELETE "https://api.elasticemail.com/v4/files/attachment.pdf" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X DELETE "https://api.elasticemail.com/v5/files/attachment.pdf" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ---
@@ -588,25 +619,25 @@ curl -X DELETE "https://api.elasticemail.com/v4/files/attachment.pdf" \
 
 ### Create API Key (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/security/apikeys" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/security/apikeys" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Name": "Production Key",
-    "AccessLevel": ["SendHttp", "ViewReports"]
+    "AccessLevels": ["SendHttp", "ViewReports"]
   }'
 ```
 
 ### List API Keys (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/security/apikeys" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/security/apikeys" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ### Delete API Key (cURL)
 ```bash
-curl -X DELETE "https://api.elasticemail.com/v4/security/apikeys/Production%20Key" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X DELETE "https://api.elasticemail.com/v5/security/apikeys/Production%20Key" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ---
@@ -615,8 +646,8 @@ curl -X DELETE "https://api.elasticemail.com/v4/security/apikeys/Production%20Ke
 
 ### Create Segment (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/segments" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/segments" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Name": "Engaged Users",
@@ -626,8 +657,8 @@ curl -X POST "https://api.elasticemail.com/v4/segments" \
 
 ### List Segments (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/segments" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/segments" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
 
 ---
@@ -636,20 +667,20 @@ curl -X GET "https://api.elasticemail.com/v4/segments" \
 
 ### Create Inbound Route (cURL)
 ```bash
-curl -X POST "https://api.elasticemail.com/v4/inboundroute" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY" \
+curl -X POST "https://api.elasticemail.com/v5/inbound-routes" \
+  -H "X-Auth-Token: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "Filter": "support@yourdomain.com",
     "Name": "Support Inbox",
     "FilterType": "EmailAddress",
-    "ActionType": "ForwardToEmail",
-    "EmailAddress": "support-team@yourdomain.com"
+    "Action": "ForwardToEmail",
+    "Destination": "support-team@yourdomain.com"
   }'
 ```
 
 ### List Inbound Routes (cURL)
 ```bash
-curl -X GET "https://api.elasticemail.com/v4/inboundroute" \
-  -H "x-elasticemail-apikey: YOUR_API_KEY"
+curl -X GET "https://api.elasticemail.com/v5/inbound-routes" \
+  -H "X-Auth-Token: YOUR_API_KEY"
 ```
